@@ -1634,7 +1634,7 @@ window.APP_ENV = Object.freeze({
 </script>
 <script>
 /* App version. Bumped by tools/release.py (also updates version.json and the ?v= cache stamps in index.html). */
-const APP_VERSION='1.0.134';
+const APP_VERSION='1.0.137';
 document.title='Shop Manager — v'+APP_VERSION;
 
 </script>
@@ -2466,8 +2466,39 @@ function route(view){
 <script>
 /* Dashboard */
 /* ================= DASHBOARD ================= */
+/* ---------- Dashboard search: one box across every record ---------- */
+const GS_TYPES=[ // [array, label, view for staff permission, open action]
+  ['sales','Invoice','sale',r=>`printSaleInvoice('${r.id}')`],['vouchers','Challan','voucher',r=>`printVoucher('${r.id}')`],
+  ['purchases','Purchase','purchase',r=>`route('purchaseregister')`],['quotations','Quotation','quotation',r=>`printQuotation('${r.id}')`],
+  ['services','Service','service',r=>`printServiceInvoice('${r.id}')`],['creditNotes','Credit/Debit Note','creditnote',r=>`printCreditNote('${r.id}')`],
+  ['paymentVouchers','Payment','paymentvoucher',r=>`printPaymentVoucher('${r.id}')`],['warrantyJobs','Repair/Warranty','warranty',r=>`printWarrantyReceipt('${r.id}')`],
+  ['products','Item','inventory',r=>`openProductModal('${r.id}')`],['customers','Party','customers',r=>`openCustomerModal('${r.id}')`],
+  ['scrapItems','Scrap','scrap',r=>`route('scrap')`],['employees','Employee','employees',r=>`route('employees')`]];
+let _gsIdx=null,_gsT=0,_gsTimer=null;
+const gsBlob=r=>JSON.stringify(r,(k,v)=>typeof v==='string'&&(v.startsWith('data:')||v.length>400)?undefined:v).toLowerCase();
+function gsIndex(){
+  const n=GS_TYPES.reduce((t,x)=>t+(DB[x[0]]||[]).length,0);
+  if(_gsIdx&&_gsIdx.n===n&&Date.now()-_gsT<15000)return _gsIdx.rows;
+  const rows=[];GS_TYPES.forEach(([arr,label,view,act])=>{if(currentUserRole!=='admin'&&!canStaffAccess(view))return;(DB[arr]||[]).forEach(r=>{if(r)rows.push({r,label,act,b:gsBlob(r)});});});
+  _gsIdx={n,rows};_gsT=Date.now();return rows;
+}
+function dashSearch(){clearTimeout(_gsTimer);_gsTimer=setTimeout(runDashSearch,120);}
+function runDashSearch(){
+  const out=document.getElementById('gs_out');if(!out)return;
+  const q=(document.getElementById('gs_q').value||'').toLowerCase().trim();
+  if(q.length<2){out.innerHTML='';return;}
+  const terms=q.split(/\s+/).map(t=>[t,t.replace(/,/g,'')]);
+  const hit=gsIndex().filter(x=>terms.every(([a,b])=>x.b.includes(a)||x.b.includes(b)));
+  const num=r=>r.invoiceNo||r.voucherNo||r.purchaseNo||r.noteNo||r.quotationNo||r.quoteNo||r.serviceNo||r.ref||r.sku||r.no||'';
+  const who=r=>r.customer||r.supplier||r.party||r.name||r.employee||r.provider||'';
+  const amt=r=>r.grandTotal??r.total??r.amount??r.salePrice??'';
+  hit.sort((a,b)=>String(b.r.date||'').localeCompare(String(a.r.date||'')));
+  out.innerHTML=`<div class="panel" style="margin-top:8px;"><div class="panel-head"><h3>${hit.length} result${hit.length===1?'':'s'}${hit.length>40?' (showing 40 — type more to narrow)':''}</h3><button class="btn ghost sm" onclick="document.getElementById('gs_q').value='';runDashSearch()">Clear</button></div>
+  <div class="panel-body table-scroll" style="padding:0;max-height:60vh;overflow:auto;"><table><tbody>${hit.slice(0,40).map(x=>{const r=x.r;return `<tr style="cursor:pointer;" onclick="${x.act(r)}"><td><span class="badge">${x.label}</span></td><td><b>${safeText(String(num(r)))}</b></td><td>${safeText(String(who(r)))}</td><td>${safeText(String(r.date||''))}</td><td class="num mono">${amt(r)!==''&&!isNaN(+amt(r))?fmt(+amt(r)):''}</td></tr>`;}).join('')||'<tr><td style="padding:16px;text-align:center;" class="muted">Nothing found</td></tr>'}</tbody></table></div></div>`;
+}
 function renderDashboard(){
   document.getElementById('view').innerHTML = `
+    <div class="gsearch" style="margin-bottom:12px;"><input id="gs_q" type="search" oninput="dashSearch()" placeholder="🔍 Search anything — party, item, invoice no., amount, phone, GSTIN, serial…" style="width:100%;padding:10px 12px;" autocomplete="off"><div id="gs_out"></div></div>
     <div class="row db-filter">
       <div class="field"><label>From</label><input type="date" id="db_from" value="${defaultFromDate()}"></div>
       <div class="field"><label>To</label><input type="date" id="db_to" value="${todayStr()}"></div>
@@ -2570,6 +2601,7 @@ function renderInventory(){
           <div class="field" style="margin:0;"><select id="inv_stock" onchange="renderInventoryTable()" title="Stock filter"><option value="">All stock</option><option value="in">In stock (&gt;0)</option><option value="out">Out of stock (0)</option><option value="neg">Negative (&lt;0)</option></select></div>
           <div class="seg" role="group" aria-label="View mode"><button type="button" data-inv-mode="cards" class="${m==='cards'?'active':''}" onclick="setInvView('cards')" title="Cards">▤ Cards</button><button type="button" data-inv-mode="table" class="${m==='table'?'active':''}" onclick="setInvView('table')" title="Details table">☰ Details</button><button type="button" data-inv-mode="grid" class="${m==='grid'?'active':''}" onclick="setInvView('grid')" title="Grid">▦ Grid</button></div>
           <button class="btn ghost sm" onclick="exportInventoryToExcel()">⬇ Export to Excel</button>
+          ${currentUserRole==='admin'?`<button class="btn ghost sm" onclick="manualOffload()" title="Store item photos on the server so every device shows them">☁ Images to server${pendingServerImages().length?' ('+pendingServerImages().length+')':''}</button>`:''}
           <button class="btn amber sm" onclick="openProductModal()">+ Add Product</button>
         </div>
       </div>
@@ -2643,6 +2675,40 @@ function renderInventoryTable(){
         <td style="white-space:nowrap;"><button class="btn ghost sm" onclick="openProductModal('${p.id}')">Edit</button> <button class="btn ghost sm" onclick="openItemHistory('${p.id}')">History</button> <button class="btn ghost sm" onclick="openBarcodeManager('${p.id}')">Barcodes (${(p.barcodeUnits||[]).filter(u=>u.status==='available').length})</button> <button class="btn danger sm" onclick="deleteProduct('${p.id}')">Del</button></td>
       </tr>`).join('') : '<tr><td colspan="12" class="empty">No matching products.</td></tr>'}
     </tbody></table>`;
+}
+/* ---------- Item images on the server (Supabase Storage, free) ----------
+   Photos are saved as small files in the "item-images" bucket and the product keeps only the link, so every device shows the same picture
+   and the records stay light. Old photos stored inside the record (data:) are moved automatically by an Admin device. */
+const IMG_BUCKET='item-images';let _offBusy=false,_offErr='';
+const pendingServerImages=()=>(DB.products||[]).filter(p=>p.image&&/^data:image/.test(p.image));
+async function offloadProductImages(manual){
+  if(_offBusy||currentUserRole!=='admin'||!supabaseClient||!cloudReady)return null;
+  const todo=pendingServerImages();if(!todo.length)return{ok:0,fail:0};
+  _offBusy=true;let ok=0,fail=0;_offErr='';
+  try{
+    for(let i=0;i<todo.length;i+=3){
+      await Promise.all(todo.slice(i,i+3).map(async p=>{const orig=p.image;
+        try{
+          const blob=await(await fetch(orig)).blob(),path=p.id+'-'+smHash(orig)+'.jpg';
+          const up=await supabaseClient.storage.from(IMG_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'31536000'});if(up.error)throw up.error;
+          const url=supabaseClient.storage.from(IMG_BUCKET).getPublicUrl(path).data.publicUrl;
+          const chk=await fetch(url,{method:'HEAD',cache:'no-store'});if(!chk.ok)throw new Error('uploaded file is not publicly readable (bucket must be Public)');
+          if(p.image===orig){p.image=url;ok++;}
+        }catch(e){fail++;_offErr=e.message||String(e);}}));
+      if(manual)showToast('Moving images… '+Math.min(i+3,todo.length)+' / '+todo.length);
+    }
+    if(ok){saveDB();if(document.getElementById('inv_tableWrap'))renderInventory();}
+  }finally{_offBusy=false;}
+  return{ok,fail};
+}
+async function manualOffload(){
+  if(!(supabaseClient&&cloudReady)){showToast('Connect to the database first');return;}
+  const n=pendingServerImages().length;if(!n){showToast('All item images are already on the server');return;}
+  const r=await offloadProductImages(true);if(!r)return;
+  showToast(r.fail?r.ok+' moved, '+r.fail+' failed — '+(/bucket|not found/i.test(_offErr)?'run supabase_storage.sql in Supabase first':_offErr):r.ok+' image(s) moved to the server');
+}
+function dropServerImage(url){ // best effort: free storage when a photo is replaced or removed
+  try{const m=String(url||'').match(/\/item-images\/([^?]+)$/);if(m&&supabaseClient)supabaseClient.storage.from(IMG_BUCKET).remove([decodeURIComponent(m[1])]);}catch(e){}
 }
 function openImageLightbox(src, title){
   openModal(title||'Photo', `<div style="text-align:center;"><img src="${src}" style="max-width:100%;max-height:70vh;border-radius:8px;"></div>`, `<button class="btn ghost" onclick="closeModal()">Close</button>`);
@@ -2816,7 +2882,7 @@ function saveProduct(id){
   const sku=document.getElementById('f_sku').value.trim();
   const name=document.getElementById('f_name').value.trim();
   if(!name){ showToast('Product name is required'); return; }
-  let image;
+  let image;const oldImage=id?(byId(DB.products,id)||{}).image:'';
   if(productImageDraft==='REMOVE') image='';
   else if(productImageDraft) image=productImageDraft;
   else image = document.getElementById('f_image_url').value.trim() || (id ? (byId(DB.products,id).image||'') : '');
@@ -2844,7 +2910,8 @@ function saveProduct(id){
   if(id){ Object.assign(byId(DB.products,id), data); showToast('Product updated'); }
   else { DB.products.push({id:cid(), ...data}); showToast('Product added'); }
   productImageDraft = null;
-  saveDB(); closeModal(); renderInventoryTable();
+  if(oldImage&&oldImage!==image&&/\/item-images\//.test(oldImage))dropServerImage(oldImage);
+  saveDB(); closeModal(); renderInventoryTable(); setTimeout(offloadProductImages,600);
 }
 function deleteProduct(id){
   if(currentUserRole!=='admin'){if(!document.body.classList.contains('inv-edit')){showToast('You do not have permission to delete products');return;}askConfirm('Send a request to the Admin to delete this product?',()=>requestRegisterApproval('product',id,'delete',{name:(byId(DB.products,id)||{}).name||'',sku:(byId(DB.products,id)||{}).sku||''}));return;}
@@ -3533,6 +3600,7 @@ function saveQuickAddProduct(kind, idx){
     image, barcodeUnits: []
   };
   DB.products.push(product);
+  setTimeout(offloadProductImages,1500);
   saveDB();
   closeModal();
   quickAddImageDraft = null;
@@ -5525,8 +5593,9 @@ function openUserEditor(id=null){
   const role=document.getElementById('ua_role'),wrap=document.getElementById('ua_access_wrap'),awrap=document.getElementById('ua_admin_wrap'),sync=()=>{wrap.style.display=role.value==='user'?'':'none';awrap.style.display=role.value==='admin'?'':'none';};role.onchange=sync;sync();
 }
 async function saveManagedUser(){
-  const error=document.getElementById('ua_error'),name=document.getElementById('ua_name').value.trim(),username=document.getElementById('ua_username').value.trim().toLowerCase(),password=document.getElementById('ua_password').value,role=document.getElementById('ua_role').value;
-  const fail=msg=>{error.textContent=msg;error.style.display='block';};
+  const error=document.getElementById('ua_error');let name=document.getElementById('ua_name').value.trim();const username=document.getElementById('ua_username').value.trim().toLowerCase(),password=document.getElementById('ua_password').value,role=document.getElementById('ua_role').value;
+  const fail=msg=>{error.textContent=msg;error.style.display='block';try{error.scrollIntoView({block:'center'});}catch(e){}showToast(msg);};
+  if(!name&&editingUserAccountId)name=document.getElementById('ua_username').value.trim();
   if(!name){fail('Enter a display name.');return;}
   if(!/^[a-z0-9._-]{3,32}$/.test(username)){fail('Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen.');return;}
   const existing=(DB.users||[]).find(u=>u.id===editingUserAccountId);
@@ -6239,6 +6308,7 @@ function applyRoleRestrictions(){
 }
 const ADMIN_ONLY_VIEWS = ['alerts','gstr1','recyclebin','dashboard','approvals','purchase','settings','employees'];
 function startApp(){
+  setTimeout(offloadProductImages,8000);setTimeout(offloadProductImages,30000); // move old in-record photos to the server once the cloud is connected
   // Admin recovery is deliberately allowed even when every database is down.
   // Normal users/staff still require a connected database.
   if(!window.databaseConnected && currentUserRole!=='admin'){

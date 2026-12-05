@@ -1634,7 +1634,7 @@ window.APP_ENV = Object.freeze({
 </script>
 <script>
 /* App version. Bumped by tools/release.py (also updates version.json and the ?v= cache stamps in index.html). */
-const APP_VERSION='1.0.137';
+const APP_VERSION='1.0.138';
 document.title='Shop Manager — v'+APP_VERSION;
 
 </script>
@@ -7177,5 +7177,35 @@ function gstr1SaveFile(name,blob){const a=document.createElement('a');a.href=URL
 })();
 </script>
 
+<script>
+/* ---------- App-like Back button (installed phone app / browser) ----------
+   Every page change adds one history step; Back closes an open window or the side menu first, then returns to the previous page,
+   and on the first page asks to press Back again before leaving the app. */
+(function(){
+  if(!window.history||!history.pushState)return;
+  const viewStack=[];let exitArmed=false,exitTimer=null;
+  history.replaceState({sm:'base'},'');history.pushState({sm:'app'},'');
+  const _route=window.route;
+  window.route=function(){
+    const before=window.currentPageKey,r=_route.apply(this,arguments);
+    if(before&&window.currentPageKey&&window.currentPageKey!==before){viewStack.push(before);history.pushState({sm:'view'},'');}
+    return r;
+  };
+  const keep=()=>history.pushState({sm:'view'},''); // undo the step Back just took, so history stays in line with the screen
+  window.addEventListener('popstate',()=>{
+    const el=id=>document.getElementById(id);
+    if(el('saveOv')){keep();return;}
+    if(el('modalBg')&&el('modalBg').classList.contains('show')){closeModal();keep();return;}
+    const sb=el('sidebar');
+    if(sb&&sb.classList.contains('mobile-open')){closeMobileSidebar();keep();return;}
+    const login=el('loginScreen');
+    if(viewStack.length&&!(login&&getComputedStyle(login).display!=='none')){_route(viewStack.pop());return;}
+    if(exitArmed){clearTimeout(exitTimer);history.back();return;}
+    exitArmed=true;showToast('Press Back again to exit');history.pushState({sm:'app'},'');
+    clearTimeout(exitTimer);exitTimer=setTimeout(()=>{exitArmed=false;},2200);
+  });
+  window._smNavDepth=()=>viewStack.length;
+})();
+</script>
 </body>
 </html>

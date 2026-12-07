@@ -1552,6 +1552,7 @@ html[data-theme="daisy"] :is(.stat .foot,#dashboardOut .stat .foot,.approval-top
       <button class="navbtn" data-view="duesregister"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h9M4 15h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14v2l1.2 1"/></svg></span> <span class="label">Pending Dues Register</span></button>
       <button class="navbtn" data-view="warranty"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span> <span class="label">Warranty / Out Repair</span></button>
       <div class="navlabel">Records</div>
+      <button class="navbtn" data-view="shopuse"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 7.5L12 12l8.7-4.5M12 12v9"/></svg></span> <span class="label">Inventory Use Voucher</span></button>
       <button class="navbtn" data-view="cashbook"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg></span> <span class="label">Cash In / Out</span></button>
       <button class="navbtn" data-view="scrap"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></span> <span class="label">Scrap Products</span></button>
       <button class="navbtn" data-view="inventory"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span> <span class="label">Inventory</span></button>
@@ -1634,7 +1635,7 @@ window.APP_ENV = Object.freeze({
 </script>
 <script>
 /* App version. Bumped by tools/release.py (also updates version.json and the ?v= cache stamps in index.html). */
-const APP_VERSION='1.0.138';
+const APP_VERSION='1.0.139';
 document.title='Shop Manager — v'+APP_VERSION;
 
 </script>
@@ -1698,7 +1699,7 @@ const AppStore=(function(){
 <script>
 /* Global state containers and ID helpers */
 const DB_KEY=APP_ENV.STORAGE.DB_KEY,SUPERBASE_TABLE=APP_ENV.SUPABASE.TABLE,SUPERBASE_CREDENTIALS_KEY=APP_ENV.STORAGE.CREDENTIALS_KEY;
-const DB_ARRAYS=['products','employees','purchases','sales','services','quotations','customers','vouchers','paymentVouchers','creditNotes','todoPages','warrantyJobs','warrantyRequests','approvalRequests','repairProviders','users','renewals','salaryEntries','renewalClients','renewalEntries','recycleBin','alerts','alertAcks','pushSubs','scrapItems','cashEntries'];
+const DB_ARRAYS=['products','employees','purchases','sales','services','quotations','customers','vouchers','paymentVouchers','creditNotes','todoPages','warrantyJobs','warrantyRequests','approvalRequests','repairProviders','users','renewals','salaryEntries','renewalClients','renewalEntries','recycleBin','alerts','alertAcks','pushSubs','scrapItems','cashEntries','shopUses'];
 const USER_CREDENTIALS={[APP_ENV.BOOTSTRAP_ADMIN.username]:APP_ENV.BOOTSTRAP_ADMIN.password};
 let DB,supabaseClient=null,supabaseChannel=null,cloudReady=false,cloudSessionConnected=false,cloudSyncInFlight=false,cloudSnapshot=null,cloudConfig={url:'',key:''},dbInitPromise=null,dbAttemptId=0,cloudAttemptDone=false,lastSavedDBSnapshot=null,lastLocalEditAt=0,localStorageAvailable=true,localRecoveryFileHandle=null,localRecoveryFileName='';
 function cid(){return 'id'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4)}
@@ -1726,7 +1727,7 @@ function seedDB(){return ensureManagedUsers({
   purchases:[],sales:[],services:[],salaryEntries:[],renewalClients:[],renewalEntries:[],quotations:[],customers:[],vouchers:[],paymentVouchers:[],users:[],todoPages:[{id:cid(),name:'General',tasks:[]}],warrantyJobs:[],warrantyRequests:[],approvalRequests:[],repairProviders:[],renewals:[]});}
 function normalizeDB(data){
   data=data&&typeof data==='object'?data:{};data.settings=data.settings&&typeof data.settings==='object'?data.settings:{};ensureManagedUsers(data);
-  ['customers','vouchers','paymentVouchers','creditNotes','warrantyJobs','warrantyRequests','approvalRequests','repairProviders','renewals','salaryEntries','renewalClients','renewalEntries','recycleBin','alerts','alertAcks','pushSubs','scrapItems','cashEntries'].forEach(k=>{if(!Array.isArray(data[k]))data[k]=[]});
+  ['customers','vouchers','paymentVouchers','creditNotes','warrantyJobs','warrantyRequests','approvalRequests','repairProviders','renewals','salaryEntries','renewalClients','renewalEntries','recycleBin','alerts','alertAcks','pushSubs','scrapItems','cashEntries','shopUses'].forEach(k=>{if(!Array.isArray(data[k]))data[k]=[]});
   ['products','employees','purchases','sales','services','quotations','todoPages'].forEach(k=>{if(!Array.isArray(data[k]))data[k]=[]});
   const s=data.settings;
   if(!s.paymentVoucherPrefix)s.paymentVoucherPrefix='PV';if(!s.nextPaymentVoucherNo)s.nextPaymentVoucherNo=1;if(!Array.isArray(s.userHiddenExtra))s.userHiddenExtra=[];if(!s.voucherPrefix)s.voucherPrefix='SV';if(!s.nextVoucherNo)s.nextVoucherNo=1;
@@ -2443,6 +2444,7 @@ const titles = {
   myapprovals:['My Approvals','Your requests sent to Admin'],
   uisettings:['UI Settings','Theme, dark mode and text size'],
   recyclebin:['Recycle Bin','Deleted records kept for restore (Admin only)'],
+  shopuse:['Inventory Use Voucher','Items taken from stock for the shop\'s own use'],
   cashbook:['Cash In / Out','Daily cash book with running balance'],
   scrap:['Scrap Products','Faulty or replaced items kept as scrap; move to inventory once repaired'],
   staffdash:['My Dashboard','Your tasks, alerts and recent documents'],
@@ -2454,7 +2456,7 @@ function route(view){
   document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active', b.dataset.view===view));
   document.getElementById('pageTitle').textContent = titles[view][0];
   document.getElementById('pageCrumb').textContent = titles[view][1];
-  const renderers = {alerts:renderAlertsAdmin,creditnote:renderCreditNote, gstr1:renderGstr1, recyclebin:renderRecycleBin, duesregister:renderDuesRegister, renewaltrack:renderRenewals, salary:renderSalary, myapprovals:renderMyApprovals, uisettings:renderUISettings, dashboard:renderDashboardPlus, approvals:renderApprovals, purchase:()=>renderPurchase(), paymentvoucher:()=>renderPaymentVoucher(), sale:()=>renderSale(), voucher:()=>renderVoucher(), voucherregister:renderVoucherRegister, service:()=>renderService(), quotation:()=>renderQuotation(), salesregister:renderSalesRegister, purchaseregister:renderPurchaseRegister, serviceregister:renderServiceRegister, warranty:renderWarranty, inventory:renderInventory, employees:renderEmployees, customers:renderCustomers, todos:renderTodos, settings:renderSettings, staffdash:renderStaffDash, scrap:renderScrap, cashbook:renderCashbook};
+  const renderers = {alerts:renderAlertsAdmin,creditnote:renderCreditNote, gstr1:renderGstr1, recyclebin:renderRecycleBin, duesregister:renderDuesRegister, renewaltrack:renderRenewals, salary:renderSalary, myapprovals:renderMyApprovals, uisettings:renderUISettings, dashboard:renderDashboardPlus, approvals:renderApprovals, purchase:()=>renderPurchase(), paymentvoucher:()=>renderPaymentVoucher(), sale:()=>renderSale(), voucher:()=>renderVoucher(), voucherregister:renderVoucherRegister, service:()=>renderService(), quotation:()=>renderQuotation(), salesregister:renderSalesRegister, purchaseregister:renderPurchaseRegister, serviceregister:renderServiceRegister, warranty:renderWarranty, inventory:renderInventory, employees:renderEmployees, customers:renderCustomers, todos:renderTodos, settings:renderSettings, staffdash:renderStaffDash, scrap:renderScrap, cashbook:renderCashbook, shopuse:renderShopUse};
   currentPageKey=view;AppStore.set('ui.page',view);
   try{renderers[view]();}
   catch(e){AppErrors.report(e,'route:'+view);document.getElementById('view').innerHTML='<div class="panel"><div class="panel-body"><b>This screen could not be loaded.</b><br><span style="font-size:12px;color:var(--text-soft)">'+safeText(e.message||'Unknown error')+'</span><br><br><button class="btn amber sm" type="button" onclick="route(\''+view+'\')">Try again</button></div></div>';}
@@ -2473,7 +2475,7 @@ const GS_TYPES=[ // [array, label, view for staff permission, open action]
   ['services','Service','service',r=>`printServiceInvoice('${r.id}')`],['creditNotes','Credit/Debit Note','creditnote',r=>`printCreditNote('${r.id}')`],
   ['paymentVouchers','Payment','paymentvoucher',r=>`printPaymentVoucher('${r.id}')`],['warrantyJobs','Repair/Warranty','warranty',r=>`printWarrantyReceipt('${r.id}')`],
   ['products','Item','inventory',r=>`openProductModal('${r.id}')`],['customers','Party','customers',r=>`openCustomerModal('${r.id}')`],
-  ['scrapItems','Scrap','scrap',r=>`route('scrap')`],['employees','Employee','employees',r=>`route('employees')`]];
+  ['scrapItems','Scrap','scrap',r=>`route('scrap')`],['shopUses','Use Voucher','shopuse',r=>`printShopUse('${r.id}')`],['employees','Employee','employees',r=>`route('employees')`]];
 let _gsIdx=null,_gsT=0,_gsTimer=null;
 const gsBlob=r=>JSON.stringify(r,(k,v)=>typeof v==='string'&&(v.startsWith('data:')||v.length>400)?undefined:v).toLowerCase();
 function gsIndex(){
@@ -2614,7 +2616,7 @@ function openItemHistory(id){
   const p=byId(DB.products,id);if(!p)return;
   const rows=[];
   const add=(list,kind,noF,partyF,sign)=>(list||[]).forEach(d=>(d.lines||[]).forEach(l=>{if(l.productId===id)rows.push({date:d.date||'',kind,no:d[noF]||'',party:d[partyF]||'',qty:+l.qty||0,price:+l.price||+l.purchasePrice||0,code:l.detail||(l.barcodes||[]).join(', '),sign});}));
-  add(DB.sales,'Sale','invoiceNo','customer',-1);add(DB.vouchers,'Challan','voucherNo','customer',-1);if(currentUserRole==='admin')add(DB.purchases,'Purchase','purchaseNo','supplier',1);
+  add(DB.sales,'Sale','invoiceNo','customer',-1);add(DB.vouchers,'Challan','voucherNo','customer',-1);add(DB.shopUses,'Shop use','useNo','purpose',-1);if(currentUserRole==='admin')add(DB.purchases,'Purchase','purchaseNo','supplier',1);
   (DB.creditNotes||[]).forEach(d=>(d.lines||[]).forEach(l=>{if(l.productId===id)rows.push({date:d.date||'',kind:d.kind==='debit'?'Debit Note':'Credit Note',no:d.noteNo||'',party:d.customer||'',qty:+l.qty||0,price:+l.price||0,code:l.detail||'',sign:1});}));
   rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const sum=k=>rows.filter(r=>r.kind===k).reduce((t,r)=>t+r.qty,0),sold=sum('Sale')+sum('Challan'),bought=sum('Purchase');
@@ -3287,6 +3289,78 @@ function exportCashbook(){
   const v=cashView();if(!v.rows.length){showToast('No entries to export');return;}
   const data=[{Date:'',Narration:'Opening balance','Cash In':'','Cash Out':'',Balance:v.open},...v.rows.map(r=>({Date:r.date,Narration:r.narration||'','Cash In':r.type==='in'?+r.amount:'','Cash Out':r.type==='out'?+r.amount:'',Balance:r.bal})),{Date:'',Narration:'Closing balance','Cash In':'','Cash Out':'',Balance:v.close}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Cash Book');XLSX.writeFile(wb,'cashbook-'+todayStr()+'.xlsx');
+}
+/* ---------- Inventory Use Voucher: stock taken for the shop's own use ---------- */
+let useLines=[];
+const USE_PURPOSES=['Shop use','Repair / service job','Office / consumable','Demo / display','Gift / sample','Other'];
+function renderShopUse(){
+  DB.shopUses=DB.shopUses||[];
+  document.getElementById('view').innerHTML=`<div class="panel"><div class="panel-head"><h3>Inventory Use Vouchers</h3>
+    <div class="row" style="gap:8px;margin:0;flex-wrap:wrap;"><input id="su_q" placeholder="Search no, item, purpose, person…" oninput="renderShopUseTable()" style="min-width:180px;"><button class="btn amber" onclick="openShopUseForm()">+ New Use Voucher</button></div></div>
+    <div class="panel-body table-scroll" style="padding:0;" id="su_wrap"></div></div>`;
+  renderShopUseTable();
+}
+function renderShopUseTable(){
+  const q=(document.getElementById('su_q')?.value||'').toLowerCase(),W=document.getElementById('su_wrap');if(!W)return;
+  const rows=(DB.shopUses||[]).filter(v=>!q||JSON.stringify(v).toLowerCase().includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.useNo).localeCompare(String(a.useNo)));
+  const tot=rows.reduce((t,v)=>t+(+v.totalCost||0),0);
+  W.innerHTML=`<table><thead><tr><th>No</th><th>Date</th><th>Purpose</th><th>Used by</th><th>Items</th><th class="num">Qty</th><th class="num">Cost ₹</th><th class="no-print">Actions</th></tr></thead><tbody>${rows.length?rows.map(v=>`<tr><td class="mono"><b>${safeText(v.useNo)}</b></td><td>${safeText(v.date)}</td><td>${safeText(v.purpose||'')}${v.narration?'<div class="muted" style="font-size:11.5px;">'+safeText(v.narration)+'</div>':''}</td><td>${safeText(v.usedBy||'')}</td><td>${(v.lines||[]).map(l=>safeText(l.name)+' ×'+l.qty).join(', ')}</td><td class="num mono">${(v.lines||[]).reduce((t,l)=>t+(+l.qty||0),0)}</td><td class="num mono">${fmt(v.totalCost||0)}</td><td class="no-print" style="white-space:nowrap;"><button class="btn ghost sm" onclick="printShopUse('${v.id}')">Print</button>${currentUserRole==='admin'?` <button class="btn ghost sm" onclick="deleteShopUse('${v.id}')">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">No use vouchers yet</td></tr>'}</tbody><tfoot><tr><td colspan="6"><b>Total cost of items used</b></td><td class="num mono"><b>${fmt(tot)}</b></td><td class="no-print"></td></tr></tfoot></table>`;
+}
+function openShopUseForm(){
+  useLines=[{productId:'',qty:1,detail:''}];
+  const emps=(DB.employees||[]).filter(e=>!e.disabled).map(e=>`<option value="${safeText(e.name)}">`).join('');
+  openModal('New Inventory Use Voucher',`
+   <div class="row" style="gap:10px;flex-wrap:wrap;">
+    <div class="field"><label>Date</label><input type="date" id="su_date" value="${todayStr()}"></div>
+    <div class="field"><label>Purpose</label><select id="su_purpose">${USE_PURPOSES.map(p=>`<option>${p}</option>`).join('')}</select></div>
+    <div class="field"><label>Used / taken by</label><input id="su_by" list="su_emps" placeholder="Employee or person"><datalist id="su_emps">${emps}</datalist></div></div>
+   <div class="field"><label>Narration</label><input id="su_nar" placeholder="Where / why the items are used"></div>
+   <div id="su_lines"></div><button class="btn ghost sm" onclick="useLines.push({productId:'',qty:1,detail:''});renderUseLines()">+ Add item</button>
+   <div id="su_err" style="color:#b3402b;margin-top:8px;"></div>`,
+   `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn amber" onclick="saveShopUse()">Save & Deduct Stock</button>`);
+  renderUseLines();
+}
+function renderUseLines(){
+  const W=document.getElementById('su_lines');if(!W)return;
+  W.innerHTML=useLines.map((l,i)=>{const p=byId(DB.products,l.productId),av=p?(p.barcodeUnits||[]).filter(u=>u.status==='available').length:0;
+   return `<div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px;">
+    <div class="field" style="flex:2;min-width:180px;"><label>Item</label><select onchange="useLines[${i}].productId=this.value;useLines[${i}].detail='';renderUseLines()"><option value="">Select item…</option>${DB.products.filter(x=>!x.disabled||x.id===l.productId).map(x=>`<option value="${x.id}" ${x.id===l.productId?'selected':''}>${safeText(x.name)} (stock ${x.stock})</option>`).join('')}</select></div>
+    <div class="field" style="width:90px;"><label>Qty</label><input type="number" min="1" step="1" value="${l.qty}" onchange="useLines[${i}].qty=+this.value||0"></div>
+    ${av?`<div class="field" style="flex:1;min-width:140px;"><label>Serial / Barcode</label><input value="${safeText(l.detail||'')}" placeholder="optional, comma separated" onchange="useLines[${i}].detail=this.value.trim()" list="su_sn${i}"><datalist id="su_sn${i}">${(p.barcodeUnits||[]).filter(u=>u.status==='available').map(u=>`<option value="${safeText(u.code)}">`).join('')}</datalist></div>`:''}
+    ${useLines.length>1?`<button class="btn ghost sm" onclick="useLines.splice(${i},1);renderUseLines()">✕</button>`:''}</div>`;}).join('');
+}
+function saveShopUse(){
+  const err=m=>{const e=document.getElementById('su_err');if(e)e.textContent=m;showToast(m);};
+  const lines=useLines.filter(l=>l.productId&&l.qty>0);if(!lines.length){err('Select at least one item with a quantity');return;}
+  const date=document.getElementById('su_date').value||todayStr();
+  const need={};lines.forEach(l=>need[l.productId]=(need[l.productId]||0)+ +l.qty);
+  for(const l of lines){const p=byId(DB.products,l.productId);
+    const codes=lineCodes(l);if(codes.length>l.qty){err(p.name+': more serial numbers than quantity');return;}
+    const bad=codes.find(c=>!(p.barcodeUnits||[]).some(u=>u.code===c&&u.status==='available'));if(bad){err(p.name+': serial "'+bad+'" is not available in stock');return;}}
+  const over=Object.keys(need).filter(id=>need[id]>(byId(DB.products,id).stock||0)).map(id=>byId(DB.products,id).name);
+  const doSave=()=>{
+    const no=buildDocNo(DB.settings.useVoucherPrefix||'USE',seriesNext(DB.shopUses,'useNo',DB.settings.useVoucherPrefix||'USE'));
+    const out=lines.map(l=>{const p=byId(DB.products,l.productId);p.stock-=+l.qty;lineCodes(l).forEach(c=>setBarcodeStatus(l.productId,c,'used'));
+      return{productId:p.id,name:p.name,sku:p.sku||'',qty:+l.qty,price:+p.purchasePrice||0,detail:lineCodes(l).join(', ')};});
+    DB.shopUses.push({id:cid(),useNo:no,date,purpose:document.getElementById('su_purpose').value,usedBy:document.getElementById('su_by').value.trim(),narration:document.getElementById('su_nar').value.trim(),lines:out,totalCost:out.reduce((t,l)=>t+l.qty*l.price,0),by:currentUserName||currentUserRole});
+    saveDB();closeModal();renderShopUse();showToast('Use voucher '+no+' saved — stock reduced');
+  };
+  if(over.length){askConfirm('Not enough stock for: '+safeText(over.join(', '))+'. Continue and let stock go negative?',doSave);return;}
+  doSave();
+}
+function deleteShopUse(id){
+  if(currentUserRole!=='admin'){showToast('Only Admin can delete a use voucher');return;}
+  askConfirm('Delete this use voucher? Items will be added back to stock.',()=>{const v=byId(DB.shopUses,id);if(!v)return;
+    v.lines.forEach(l=>{const p=byId(DB.products,l.productId);if(p)p.stock+=l.qty;setLineBarcodes(l,'available');});
+    DB.shopUses=DB.shopUses.filter(x=>x.id!==id);_binArm=false;saveDB();renderShopUse();});
+}
+function printShopUse(id){
+  const v=byId(DB.shopUses,id);if(!v)return;const st=DB.settings,w=window.open('','_blank');if(!w){showToast('Allow pop-ups to print');return;}
+  w.document.write(`<html><head><title>${safeText(v.useNo)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#111}h2,h3{margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #888;padding:6px 8px;text-align:left}.n{text-align:right}.sig{display:flex;justify-content:space-between;margin-top:60px}.sig div{border-top:1px solid #333;padding-top:4px;width:30%;text-align:center}</style></head><body>
+  <h2>${safeText(st.shopName||'')}</h2><div>${safeText(st.address||'')} ${safeText(st.phone||'')}</div><h3 style="margin-top:14px;">INVENTORY USE VOUCHER</h3>
+  <p>No: <b>${safeText(v.useNo)}</b> &nbsp; Date: <b>${safeText(v.date)}</b><br>Purpose: <b>${safeText(v.purpose||'')}</b> &nbsp; Used by: <b>${safeText(v.usedBy||'—')}</b>${v.narration?'<br>Narration: '+safeText(v.narration):''}</p>
+  <table><thead><tr><th>#</th><th>Item</th><th>Serial / Barcode</th><th class="n">Qty</th><th class="n">Cost ₹</th><th class="n">Value ₹</th></tr></thead><tbody>${v.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${safeText(l.name)}</td><td>${safeText(l.detail||'')}</td><td class="n">${l.qty}</td><td class="n">${fmt(l.price)}</td><td class="n">${fmt(l.qty*l.price)}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="5" class="n">Total</th><th class="n">${fmt(v.totalCost)}</th></tr></tfoot></table>
+  <div class="sig"><div>Issued by</div><div>Received by</div><div>Authorised by</div></div><script>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close();
 }
 function renderScrap(){
   DB.scrapItems=DB.scrapItems||[];
@@ -5274,7 +5348,7 @@ function renderMyApprovals(){
   document.getElementById('view').innerHTML=`<div class="panel"><div class="panel-head"><h3>My Approval Requests</h3><span style="font-size:12px;color:var(--text-soft)">In process: ${pend}</span></div><div class="panel-body table-scroll" style="padding:0"><table><thead><tr><th>Requested</th><th>Section</th><th>Record</th><th>Request</th><th>Status</th><th>Reviewed</th></tr></thead><tbody>${rows.length?rows.map(r=>{const rec=r.entity==='warranty'?(DB.warrantyJobs||[]).find(x=>x.id===r.recordId):registerRecords(r.entity).find(x=>x.id===r.recordId);const pv=r.entity==='paymentvoucher'?r.changes?.paymentVoucher:null;const what=r.action==='delete'?'Delete record':r.action==='create'?(pv?'New payment voucher · ₹'+fmt(pv.totalAmount):'New record'):'Edit record';return `<tr><td>${safeText(new Date(r.requestedAt).toLocaleString())}</td><td>${safeText(labels[r.entity]||r.entity)}</td><td>${safeText((r.entity==='product'&&r.action==='create'?'New: '+(r.changes?.product?.name||''):registerRef(r.entity,rec)))}</td><td>${safeText(what)}</td><td>${badge(r.status)}</td><td>${r.reviewedAt?safeText(new Date(r.reviewedAt).toLocaleString()):'—'}</td></tr>`}).join(''):'<tr><td colspan="6" class="empty">You have not sent any approval requests.</td></tr>'}</tbody></table></div></div>`;
 }
 function toggleAdminVisibility(view,visible){DB.settings.adminHiddenViews=(DB.settings.adminHiddenViews||[]).filter(v=>v!==view);if(!visible)DB.settings.adminHiddenViews.push(view);saveDB();applyRoleRestrictions();}
-const ADMIN_TOGGLE_VIEWS=['cashbook','creditnote','gstr1','duesregister','renewaltrack','salary','dashboard','purchase','sale','voucher','service','quotation','approvals','purchaseregister','paymentvoucher','salesregister','voucherregister','serviceregister','warranty','inventory','employees','customers','todos','scrap'];
+const ADMIN_TOGGLE_VIEWS=['shopuse','cashbook','creditnote','gstr1','duesregister','renewaltrack','salary','dashboard','purchase','sale','voucher','service','quotation','approvals','purchaseregister','paymentvoucher','salesregister','voucherregister','serviceregister','warranty','inventory','employees','customers','todos','scrap'];
 
 </script>
 <script>
@@ -5462,7 +5536,7 @@ function renderUISettings(){
     </div></div>`;
 }
 /* sections an Admin account can show or hide for itself (managed per account in User Accounts & Access) */
-const ADMIN_VIEW_LABELS=[['cashbook','Cash In / Out'],['duesregister','Pending Dues Register'],['renewaltrack','Software Renewals'],['dashboard','Dashboard'],['purchase','Purchase'],['sale','Sale (Invoice)'],['voucher','Challan'],['service','Service Sale'],['quotation','Quotation / Challan'],['approvals','Pending Approvals'],['purchaseregister','Purchase Register'],['paymentvoucher','Purchase Payment Voucher'],['salesregister','Sales Register'],['inventory','Inventory'],['creditnote','Credit / Debit Note'],['voucherregister','Challan Register'],['serviceregister','Service Register'],['warranty','Warranty / Out Repair'],['scrap','Scrap Products'],['employees','Employees'],['salary','Salary Register'],['customers','Customers'],['todos','To-Do List']];
+const ADMIN_VIEW_LABELS=[['shopuse','Inventory Use Voucher'],['cashbook','Cash In / Out'],['duesregister','Pending Dues Register'],['renewaltrack','Software Renewals'],['dashboard','Dashboard'],['purchase','Purchase'],['sale','Sale (Invoice)'],['voucher','Challan'],['service','Service Sale'],['quotation','Quotation / Challan'],['approvals','Pending Approvals'],['purchaseregister','Purchase Register'],['paymentvoucher','Purchase Payment Voucher'],['salesregister','Sales Register'],['inventory','Inventory'],['creditnote','Credit / Debit Note'],['voucherregister','Challan Register'],['serviceregister','Service Register'],['warranty','Warranty / Out Repair'],['scrap','Scrap Products'],['employees','Employees'],['salary','Salary Register'],['customers','Customers'],['todos','To-Do List']];
 function adminHiddenFor(){const acct=(DB.users||[]).find(u=>u.id===currentUserId)||(!currentUserId?(DB.users||[]).find(u=>u.username==='admin'):null);
   if(acct&&Array.isArray(acct.adminViews))return ADMIN_VIEW_LABELS.map(x=>x[0]).filter(v=>!acct.adminViews.includes(v));return (DB.settings&&DB.settings.adminHiddenViews)||[];}
 function renderSettings(){
@@ -5911,7 +5985,7 @@ function togglePaidBox(id, btn){
   el.style.display = open ? 'block' : 'none';
   btn.textContent = btn.textContent.replace(open?'▸':'▾', open?'▾':'▸');
 }
-const STAFF_CONFIGURABLE_VIEWS=['cashbook','duesregister','renewaltrack','sale','voucher','service','quotation','customers','todos','purchaseregister','paymentvoucher','salesregister','creditnote','voucherregister','serviceregister','warranty','inventory','inventoryedit','scrap'];
+const STAFF_CONFIGURABLE_VIEWS=['shopuse','cashbook','duesregister','renewaltrack','sale','voucher','service','quotation','customers','todos','purchaseregister','paymentvoucher','salesregister','creditnote','voucherregister','serviceregister','warranty','inventory','inventoryedit','scrap'];
 function canStaffAccess(view){if(view==='uisettings'||view==='myapprovals'||view==='staffdash')return true;if(currentUserRole==='admin')return true;if(ADMIN_ONLY_VIEWS.includes(view)||!STAFF_CONFIGURABLE_VIEWS.includes(view))return false;const account=(DB.users||[]).find(u=>u.id===currentUserId);const allowed=account&&Array.isArray(account.allowedViews)?account.allowedViews:(STAFF_CONFIGURABLE_VIEWS.filter(v=>!(DB.settings.userHiddenExtra||[]).includes(v)));return allowed.includes(view);}
 function userFallbackView(){return STAFF_CONFIGURABLE_VIEWS.find(v=>canStaffAccess(v))||'todos';}
 function toggleUserVisibility(view, visible){
@@ -6297,6 +6371,7 @@ function applyRoleRestrictions(){
   if(isAdmin&&DB.settings&&!DB.settings.inventoryEditDefaultApplied){DB.settings.inventoryEditDefaultApplied=true;DB.settings.userHiddenExtra=[...(DB.settings.userHiddenExtra||[]).filter(v=>v!=='inventoryedit'),'inventoryedit'];setTimeout(()=>{try{saveDB()}catch(e){}},500);}
   document.body.classList.toggle('inv-edit',!isAdmin&&canStaffAccess('inventory')&&canStaffAccess('inventoryedit'));
   if(isAdmin&&DB.settings&&!DB.settings.creditNoteDefaultApplied){DB.settings.creditNoteDefaultApplied=true;DB.settings.userHiddenExtra=[...(DB.settings.userHiddenExtra||[]).filter(v=>v!=='creditnote'),'creditnote'];setTimeout(()=>{try{saveDB()}catch(e){}},500);}
+  if(isAdmin&&DB.settings&&!DB.settings.shopuseDefaultApplied){DB.settings.shopuseDefaultApplied=true;DB.settings.userHiddenExtra=[...(DB.settings.userHiddenExtra||[]).filter(v=>v!=='shopuse'),'shopuse'];setTimeout(()=>{try{saveDB()}catch(e){}},500);}
   if(isAdmin&&DB.settings&&!DB.settings.cashbookDefaultApplied){DB.settings.cashbookDefaultApplied=true;DB.settings.userHiddenExtra=[...(DB.settings.userHiddenExtra||[]).filter(v=>v!=='cashbook'),'cashbook'];setTimeout(()=>{try{saveDB()}catch(e){}},500);}
   if(isAdmin&&DB.settings&&!DB.settings.renewalDefaultApplied){DB.settings.renewalDefaultApplied=true;DB.settings.userHiddenExtra=[...(DB.settings.userHiddenExtra||[]).filter(v=>v!=='renewaltrack'),'renewaltrack'];setTimeout(()=>{try{saveDB()}catch(e){}},500);}
   document.querySelectorAll('.staffonly').forEach(el=>{ el.style.display = isAdmin ? 'none' : ''; });

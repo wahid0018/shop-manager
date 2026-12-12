@@ -1635,7 +1635,7 @@ window.APP_ENV = Object.freeze({
 </script>
 <script>
 /* App version. Bumped by tools/release.py (also updates version.json and the ?v= cache stamps in index.html). */
-const APP_VERSION='1.0.139';
+const APP_VERSION='1.0.141';
 document.title='Shop Manager — v'+APP_VERSION;
 
 </script>
@@ -2682,10 +2682,10 @@ function renderInventoryTable(){
    Photos are saved as small files in the "item-images" bucket and the product keeps only the link, so every device shows the same picture
    and the records stay light. Old photos stored inside the record (data:) are moved automatically by an Admin device. */
 const IMG_BUCKET='item-images';let _offBusy=false,_offErr='';
-const pendingServerImages=()=>(DB.products||[]).filter(p=>p.image&&/^data:image/.test(p.image));
+const pendingServerImages=()=>(DB.products||[]).filter(p=>p.image&&/^data:image/.test(p.image)).concat((DB.purchases||[]).filter(p=>(p.docs||[]).some(d=>/^data:image/.test(d))));
 async function offloadProductImages(manual){
   if(_offBusy||currentUserRole!=='admin'||!supabaseClient||!cloudReady)return null;
-  const todo=pendingServerImages();if(!todo.length)return{ok:0,fail:0};
+  const todo=(DB.products||[]).filter(p=>p.image&&/^data:image/.test(p.image)),anyDocs=(DB.purchases||[]).some(p=>(p.docs||[]).some(d=>/^data:image/.test(d)));if(!todo.length&&!anyDocs)return{ok:0,fail:0};
   _offBusy=true;let ok=0,fail=0;_offErr='';
   try{
     for(let i=0;i<todo.length;i+=3){
@@ -2699,6 +2699,13 @@ async function offloadProductImages(manual){
         }catch(e){fail++;_offErr=e.message||String(e);}}));
       if(manual)showToast('Moving images… '+Math.min(i+3,todo.length)+' / '+todo.length);
     }
+    for(const pu of (DB.purchases||[])){ // supplier bill scans: same server storage, link kept in the record
+      for(let k=0;k<(pu.docs||[]).length;k++){const orig=pu.docs[k];if(!/^data:image/.test(orig))continue;
+        try{const blob=await(await fetch(orig)).blob(),path='pd-'+pu.id+'-'+smHash(orig)+'.jpg';
+          const up=await supabaseClient.storage.from(IMG_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'31536000'});if(up.error)throw up.error;
+          const url=supabaseClient.storage.from(IMG_BUCKET).getPublicUrl(path).data.publicUrl;
+          const chk=await fetch(url,{method:'HEAD',cache:'no-store'});if(!chk.ok)throw new Error('uploaded file is not publicly readable');
+          if(pu.docs[k]===orig){pu.docs[k]=url;ok++;}}catch(e){fail++;_offErr=e.message||String(e);}}}
     if(ok){saveDB();if(document.getElementById('inv_tableWrap'))renderInventory();}
   }finally{_offBusy=false;}
   return{ok,fail};
@@ -3739,10 +3746,25 @@ function pickPurchaseSupplier(index){
   const box=document.getElementById('purchaseSupplierSuggest');
   if(box) box.style.display='none';
 }
-function renderPurchase(editId){
+const PU_MAX_DOCS=3;let puDocs=[];
+function puDocsPaint(){const el=document.getElementById('pu_docs');if(!el)return;
+  el.innerHTML=puDocs.map((u,i)=>`<div style="position:relative;width:84px;height:84px;"><img src="${u}" style="width:84px;height:84px;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid #d9d4c7;" onclick="openImageLightbox(puDocs[${i}],'Bill ${i+1}')"><button type="button" title="Remove" onclick="puDocs.splice(${i},1);puDocsPaint()" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#d93025;color:#fff;font-size:13px;cursor:pointer;line-height:1;">×</button></div>`).join('')
+   +(puDocs.length<PU_MAX_DOCS?`<button type="button" class="btn ghost sm" onclick="document.getElementById('pu_doc_cam').click()">📷 Scan</button><button type="button" class="btn ghost sm" onclick="document.getElementById('pu_doc_file').click()">🖼 Choose file</button><span style="font-size:12px;color:#6b6554;">${puDocs.length}/${PU_MAX_DOCS}</span>`:`<span style="font-size:12px;color:#6b6554;">${PU_MAX_DOCS}/${PU_MAX_DOCS} — remove one to add another</span>`);}
+function puDocAdd(inp){const f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  if(!f.type.startsWith('image/')){showToast('Please choose an image (photo of the bill)');return;}
+  if(puDocs.length>=PU_MAX_DOCS){showToast('Maximum '+PU_MAX_DOCS+' scans');return;}
+  const rd=new FileReader();rd.onload=e=>{const im=new Image();im.onload=()=>{ // 1600px keeps printed text readable
+    const sc=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    if(puDocs.length<PU_MAX_DOCS){puDocs.push(c.toDataURL('image/jpeg',0.72));puDocsPaint();}};im.onerror=()=>showToast('Could not read that image');im.src=e.target.result;};rd.readAsDataURL(f);}
+function puDocsView(id){const p=byId(DB.purchases,id);if(!p||!(p.docs||[]).length)return;
+  openModal('Bill scans · '+safeText(p.purchaseNo),'<div style="display:flex;gap:10px;flex-wrap:wrap;">'+p.docs.map((u,i)=>`<img src="${u}" style="max-width:100%;width:260px;border-radius:8px;cursor:pointer;" onclick="openImageLightbox('${u.replace(/'/g,'')}','Bill ${i+1}')">`).join('')+'</div>','<button class="btn ghost" onclick="closeModal()">Close</button>');}
+function renderPurchase(editId){renderPurchase_(editId);puDocsPaint();}
+function renderPurchase_(editId){
   editingPurchaseId = editId || null;
   const editing = editingPurchaseId ? byId(DB.purchases,editingPurchaseId) : null;
   purchaseLines = editing ? editing.lines.map(l=>({...l, barcodes:[...(l.barcodes||[])]})) : [{productId:'', qty:1, cost:0, barcodes:[]}];
+  puDocs = editing ? (editing.docs||[]).slice() : [];
   document.getElementById('view').innerHTML = `
     <div class="grid g2-form" style="align-items:start;">
       <div class="panel">
@@ -3769,6 +3791,8 @@ function renderPurchase(editId){
           <div class="totals-box" style="border-top:none;padding-top:0;">
             <div class="pay-line"><span>Balance Due</span><span id="p_due" class="mono">₹0.00</span></div>
           </div>
+          <div class="field" style="margin-top:12px;"><label>Supplier bill / document scan (up to ${PU_MAX_DOCS})</label><div id="pu_docs" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
+            <input type="file" id="pu_doc_cam" accept="image/*" capture="environment" style="display:none" onchange="puDocAdd(this)"><input type="file" id="pu_doc_file" accept="image/*" style="display:none" onchange="puDocAdd(this)"></div>
           <div style="margin-top:16px;"><button class="btn amber" onclick="savePurchase()">${editing?'Update Purchase':'Save Purchase & Update Stock'}</button></div>
         </div>
       </div>
@@ -3780,7 +3804,7 @@ function renderPurchase(editId){
             const due = p.grandTotal-(p.paidAmount!=null?p.paidAmount:p.grandTotal);
             const status = due<=0.004?'<span class="badge ok">Paid</span>':((p.paidAmount||0)<=0.004?'<span class="badge bad">Unpaid</span>':'<span class="badge partial">Partial</span>');
             return `<tr><td class="mono">${p.purchaseNo}</td><td>${p.supplier}</td><td class="num mono">₹${fmt(p.grandTotal)}</td><td>${status}</td>
-            <td style="white-space:nowrap;"><button class="btn ghost sm" onclick="renderPurchase('${p.id}')">Edit</button> <button class="btn danger sm" onclick="deletePurchase('${p.id}')">Del</button></td></tr>`;
+            <td style="white-space:nowrap;">${(p.docs||[]).length?`<button class="btn ghost sm" title="View bill scan" onclick="puDocsView('${p.id}')">📎${p.docs.length}</button> `:''}<button class="btn ghost sm" onclick="renderPurchase('${p.id}')">Edit</button> <button class="btn danger sm" onclick="deletePurchase('${p.id}')">Del</button></td></tr>`;
           }).join('') : '<tr><td colspan="5" class="empty">No purchases recorded yet.</td></tr>'}
           </tbody></table>
         </div>
@@ -3919,23 +3943,24 @@ function savePurchase(){
   const paymentMode = document.getElementById('p_paymode').value;
   if(editingPurchaseId){
     const old = byId(DB.purchases,editingPurchaseId);
-    if(currentUserRole!=='admin'){requestRegisterApproval('purchase',old.id,'update',{supplier,date:document.getElementById('p_date').value||todayStr(),lines:lines.map(l=>({...l,name:byId(DB.products,l.productId).name,barcodes:[...(l.barcodes||[])]})),grandTotal,paidAmount,paymentMode});showToast('Purchase changes sent for Admin approval');renderPurchaseRegister();return;}
+    if(currentUserRole!=='admin'){requestRegisterApproval('purchase',old.id,'update',{supplier,date:document.getElementById('p_date').value||todayStr(),lines:lines.map(l=>({...l,name:byId(DB.products,l.productId).name,barcodes:[...(l.barcodes||[])]})),grandTotal,paidAmount,paymentMode,docs:puDocs.slice()});showToast('Purchase changes sent for Admin approval');renderPurchaseRegister();return;}
     old.lines.forEach(l=>{ const prod=byId(DB.products,l.productId); if(prod) prod.stock -= l.qty; });
     old.supplier = supplier; old.date = document.getElementById('p_date').value||todayStr();
     old.lines = lines.map(l=>({...l, name: byId(DB.products,l.productId).name, barcodes:[...(l.barcodes||[])]}));
     old.grandTotal = grandTotal; old.paidAmount = paidAmount; old.paymentMode = paymentMode;
+    if(puDocs.length)old.docs=puDocs.slice();else delete old.docs;
     lines.forEach(l=>{ const prod = byId(DB.products,l.productId); prod.stock += l.qty; prod.purchasePrice = l.cost; });
     applyPurchaseLineBarcodes(lines);
-    saveDB(); showToast('Purchase updated — stock adjusted'); renderPurchase();
+    saveDB(); showToast('Purchase updated — stock adjusted'); renderPurchase(); setTimeout(offloadProductImages,1500);
     return;
   }
   const purchaseNo = buildDocNo('PUR', seriesNext(DB.purchases,'purchaseNo','PUR'));
   DB.purchases.push({ id:cid(), purchaseNo, supplier, date:document.getElementById('p_date').value||todayStr(),
-    lines: lines.map(l=>({...l, name: byId(DB.products,l.productId).name, barcodes:[...(l.barcodes||[])]})), grandTotal, paidAmount, paymentMode });
+    lines: lines.map(l=>({...l, name: byId(DB.products,l.productId).name, barcodes:[...(l.barcodes||[])]})), grandTotal, paidAmount, paymentMode, docs:puDocs.slice() });
   lines.forEach(l=>{ const prod = byId(DB.products,l.productId); prod.stock += l.qty; prod.purchasePrice = l.cost; });
   applyPurchaseLineBarcodes(lines);
   DB.settings.nextPurchaseNo++;
-  saveDB(); showToast('Purchase saved — stock updated'); renderPurchase();
+  saveDB(); showToast('Purchase saved — stock updated'); renderPurchase(); setTimeout(offloadProductImages,1500);
 }
 function deletePurchase(id,afterFn){if(currentUserRole!=='admin'){requestRegisterApproval('purchase',id,'delete',null);return;}requirePassword('delete this purchase',()=>askConfirm('Delete this purchase? Stock added by it will be reversed.',()=>{const p=byId(DB.purchases,id);if(!p)return;p.lines.forEach(l=>{const prod=byId(DB.products,l.productId);if(prod)prod.stock-=l.qty;});DB.purchases=DB.purchases.filter(x=>x.id!==id);saveDB();showToast('Purchase deleted — stock reversed');(afterFn||renderPurchaseRegister)();}));}
 function purchasePaymentStatus(p){
@@ -3994,7 +4019,7 @@ function renderPurchaseRegisterTable(){
       <td class="num"><input type="number" step="0.01" value="${p.paidAmount||0}" style="width:100px;text-align:right;" class="mono" onchange="updatePurchasePayment('${p.id}', this.value)"></td>
       <td class="num mono">₹${fmt(due)}</td>
       <td><span class="badge ${badgeClass}">${status}</span></td>
-      <td style="white-space:nowrap;"><button class="btn ghost sm" onclick="renderPurchase('${p.id}')">Edit</button> <button class="btn danger sm" onclick="deletePurchase('${p.id}', renderPurchaseRegister)">Del</button></td>
+      <td style="white-space:nowrap;">${(p.docs||[]).length?`<button class="btn ghost sm" title="View bill scan" onclick="puDocsView('${p.id}')">📎${p.docs.length}</button> `:''}<button class="btn ghost sm" onclick="renderPurchase('${p.id}')">Edit</button> <button class="btn danger sm" onclick="deletePurchase('${p.id}', renderPurchaseRegister)">Del</button></td>
     </tr>`;
   };
   const notPaid = rows.filter(p=>purchasePaymentStatus(p)!=='Paid');
@@ -4333,8 +4358,11 @@ function saveSale(){
   const priceMode = document.getElementById('s_pricemode').value;
   const invoiceNo = document.getElementById('s_invno').value.trim();
   if(!invoiceNo){ showToast('Invoice No is required'); return; }
-  const dupe = DB.sales.find(x=>x.invoiceNo===invoiceNo && x.id!==editingSaleId);
-  if(dupe){ showToast('Invoice No "'+invoiceNo+'" is already used — please choose a different one'); return; }
+  const dupe = DB.sales.find(x=>String(x.invoiceNo)===invoiceNo && x.id!==editingSaleId);
+  const own = editingSaleId ? byId(DB.sales,editingSaleId) : null;
+  // Editing keeps the record's own number even if an older duplicate exists elsewhere; only a changed number must be unique
+  if(dupe && !(own && String(own.invoiceNo)===invoiceNo)){ showToast('Invoice No "'+invoiceNo+'" is already used ('+(dupe.customer||'')+', '+(dupe.date||'')+') — please choose a different one'); return; }
+  if(dupe) showToast('Note: another invoice also has No "'+invoiceNo+'" ('+(dupe.customer||'')+', '+(dupe.date||'')+') — consider renumbering one');
   const raw = computeItemwiseTotals(lines, priceMode);
   let discountInput = parseFloat(document.getElementById('s_discount').value)||0;
   if(discountInput<0) discountInput=0;
@@ -4573,8 +4601,9 @@ function saveVoucher(){
   }
   const voucherNo = document.getElementById('v_voucherno').value.trim();
   if(!voucherNo){ showToast('Voucher No is required'); return; }
-  const dupe = DB.vouchers.find(x=>x.voucherNo===voucherNo && x.id!==editingVoucherId);
-  if(dupe){ showToast('Voucher No "'+voucherNo+'" is already used — please choose a different one'); return; }
+  const dupe = DB.vouchers.find(x=>String(x.voucherNo)===voucherNo && x.id!==editingVoucherId);
+  const ownV = editingVoucherId ? byId(DB.vouchers,editingVoucherId) : null;
+  if(dupe && !(ownV && String(ownV.voucherNo)===voucherNo)){ showToast('Voucher No "'+voucherNo+'" is already used ('+(dupe.customer||'')+', '+(dupe.date||'')+') — please choose a different one'); return; }
   const emp = byId(DB.employees,empId);
   const lineTotal = lines.reduce((s,l)=>s+l.qty*l.price,0);
   let discountAmount = parseFloat(document.getElementById('v_discount').value)||0;
